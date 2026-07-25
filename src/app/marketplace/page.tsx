@@ -8,7 +8,8 @@ import { useAppStore, MarketplaceItem } from "@/context/AppContext";
 import { useRouter } from "next/navigation";
 
 export default function MarketplacePage() {
-  const { marketplaceItems, updateWallet, updateMarketplaceItemStatus, removeMarketplaceItem, addNotification } = useAppStore();
+  const { marketplaceItems, updateWallet, updateMarketplaceItemStatus, removeMarketplaceItem, addNotification, addMarketplaceItem } = useAppStore();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"Sell" | "Donate">("Sell");
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -48,7 +49,7 @@ export default function MarketplacePage() {
     updateWallet(50);
     
     // Mark item as unavailable
-    updateMarketplaceItemStatus(selectedItem.id, "Unavailable");
+    updateMarketplaceItemStatus(selectedItem.id || selectedItem._id || "", "Unavailable");
     
     // Add Notification
     addNotification("Purchase Confirmed", `You have successfully purchased ${selectedItem.name}. Please schedule a pickup.`);
@@ -56,7 +57,7 @@ export default function MarketplacePage() {
     const params = new URLSearchParams({
       material: selectedItem.category,
       address: selectedItem.location,
-      itemId: selectedItem.id
+      itemId: selectedItem.id || selectedItem._id || ""
     });
     router.push(`/pickup?${params.toString()}`);
   };
@@ -136,7 +137,7 @@ export default function MarketplacePage() {
                   </div>
                   
                   <button 
-                    onClick={(e) => { e.stopPropagation(); removeMarketplaceItem(item.id); }}
+                    onClick={(e) => { e.stopPropagation(); removeMarketplaceItem(item.id || item._id || ""); }}
                     className="absolute top-3 right-3 bg-black/60 hover:bg-red-600 backdrop-blur-md p-2 rounded-lg border border-white/10 text-neutral-400 hover:text-white transition-colors z-20"
                     title="Remove item"
                   >

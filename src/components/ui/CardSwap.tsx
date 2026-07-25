@@ -69,7 +69,7 @@ const CardSwap = ({
   const order = useRef(Array.from({ length: childArr.length }, (_, i) => i));
 
   const tlRef = useRef<any>(null);
-  const intervalRef = useRef<any>();
+  const intervalRef = useRef<any>(null);
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -164,19 +164,21 @@ const CardSwap = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardDistance, verticalDistance, delay, pauseOnHover, skewAmount, easing]);
 
-  const rendered = childArr.map((child: any, i: number) =>
-    isValidElement(child)
-      ? cloneElement(child as React.ReactElement, {
-          key: i,
-          ref: refs[i],
-          style: { width, height, ...(child.props.style ?? {}) },
-          onClick: (e: any) => {
-            child.props.onClick?.(e);
-            onCardClick?.(i);
-          }
-        })
-      : child
-  );
+  const rendered = childArr.map((child: any, i: number) => {
+    if (isValidElement(child)) {
+      const childElement = child as React.ReactElement<any>;
+      return cloneElement(childElement, {
+        key: i,
+        ref: refs[i] as any,
+        style: { width, height, ...(childElement.props.style ?? {}) },
+        onClick: (e: any) => {
+          childElement.props.onClick?.(e);
+          onCardClick?.(i);
+        }
+      });
+    }
+    return child;
+  });
 
   return (
     <div ref={container} className="card-swap-container" style={{ width, height }}>
