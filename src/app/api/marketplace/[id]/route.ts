@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import MarketplaceItem from "@/models/MarketplaceItem";
 
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await connectToDatabase();
+    const { id } = await params;
     const body = await request.json();
-    const updatedItem = await MarketplaceItem.findByIdAndUpdate(params.id, body, { new: true });
+    const updatedItem = await MarketplaceItem.findByIdAndUpdate(id, body, { new: true });
     if (!updatedItem) {
       return NextResponse.json({ success: false, error: "Item not found" }, { status: 404 });
     }
@@ -16,10 +17,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: { id: string } }) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await connectToDatabase();
-    const deletedItem = await MarketplaceItem.findByIdAndDelete(params.id);
+    const { id } = await params;
+    const deletedItem = await MarketplaceItem.findByIdAndDelete(id);
     if (!deletedItem) {
       return NextResponse.json({ success: false, error: "Item not found" }, { status: 404 });
     }
