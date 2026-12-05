@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import type { ReactNode } from "react";
 import { ArrowRight, Leaf, Shield, Globe, Award, Sparkles, Coins, MapPin } from "lucide-react";
 import SpecularButton from "@/components/ui/SpecularButton";
 import CardSwap, { Card } from "@/components/ui/CardSwap";
 import AnimatedList from "@/components/ui/AnimatedList";
-import DotField from "@/components/ui/DotField";
 
 export default function LandingPage() {
+  const router = useRouter();
   
   // Custom mock data for the AnimatedList feed
   const feedItems = [
     (
-      <div className="flex items-center justify-between">
+      <div key="rahul" className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center border border-green-500/20">
             <Leaf className="w-4 h-4 text-green-400" />
@@ -29,7 +32,7 @@ export default function LandingPage() {
       </div>
     ),
     (
-      <div className="flex items-center justify-between">
+      <div key="techcorp" className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center border border-blue-500/20">
             <Award className="w-4 h-4 text-blue-400" />
@@ -46,7 +49,7 @@ export default function LandingPage() {
       </div>
     ),
     (
-      <div className="flex items-center justify-between">
+      <div key="econgohub" className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20">
             <Leaf className="w-4 h-4 text-emerald-400" />
@@ -63,7 +66,7 @@ export default function LandingPage() {
       </div>
     ),
     (
-      <div className="flex items-center justify-between">
+      <div key="priya" className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center border border-green-500/20">
             <Leaf className="w-4 h-4 text-green-400" />
@@ -80,7 +83,7 @@ export default function LandingPage() {
       </div>
     ),
     (
-      <div className="flex items-center justify-between">
+      <div key="greenhotel" className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center border border-amber-500/20">
             <Sparkles className="w-4 h-4 text-amber-400" />
@@ -100,45 +103,28 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#050505] text-white flex flex-col relative overflow-hidden font-sans">
-      
-      {/* Smooth GPU-Accelerated CSS Animated Background (Silky smooth, no CPU lag) */}
-      <div className="absolute inset-0 z-0">
-        <DotField
-          dotRadius={1.5}
-          dotSpacing={14}
-          bulgeStrength={67}
-          glowRadius={160}
-          sparkle={false}
-          waveAmplitude={0}
-          gradientFrom="rgba(34, 197, 94, 0.4)" 
-          gradientTo="rgba(16, 185, 129, 0.2)"
-          glowColor="#166534"
-        />
-      </div>
-
       {/* Nav */}
       <header className="p-6 flex justify-between items-center z-10 max-w-7xl mx-auto w-full">
         <div className="flex items-center gap-2">
-           <Leaf className="w-6 h-6 text-green-500" />
+           <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-8 w-9 object-contain" />
            <span className="text-xl font-bold tracking-tight">GreenLoop</span>
         </div>
         <div className="flex gap-4 items-center">
           <Link href="/auth/login" className="px-4 py-2 text-sm font-semibold text-neutral-400 hover:text-green-400 transition-colors">
             Login
           </Link>
-          <Link href="/auth/register">
-            <SpecularButton
-              size="sm"
-              radius={10}
-              lineColor="#22c55e"
-              baseColor="#15803d"
-              textColor="#ffffff"
-              intensity={1.2}
-              autoAnimate={true}
-            >
-              Get Started
-            </SpecularButton>
-          </Link>
+          <SpecularButton
+            size="sm"
+            radius={10}
+            lineColor="#22c55e"
+            baseColor="#15803d"
+            textColor="#ffffff"
+            intensity={1.2}
+            autoAnimate={true}
+            onClick={() => router.push("/auth/register")}
+          >
+            Get Started
+          </SpecularButton>
         </div>
       </header>
 
@@ -293,7 +279,7 @@ export default function LandingPage() {
         <div className="w-full max-w-lg">
           <AnimatedList
             items={feedItems}
-            onItemSelect={(item: any, index: number) => console.log('Selected item at index:', index)}
+            onItemSelect={(_item: ReactNode, index: number) => console.log('Selected item at index:', index)}
             showGradients={true}
             enableArrowNavigation={true}
             displayScrollbar={false}

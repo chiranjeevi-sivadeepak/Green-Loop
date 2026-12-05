@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { User, Mail, Lock, Building, Users, Leaf, Truck } from "lucide-react";
+import Image from "next/image";
+import { User, Mail, Lock, Building, Users, Truck } from "lucide-react";
 import SpecularButton from "@/components/ui/SpecularButton";
-import DotField from "@/components/ui/DotField";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [role, setRole] = useState("Household");
+  const [role, setRole] = useState<"Household" | "Business" | "Recycler" | "NGO">("Household");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,8 +45,8 @@ export default function RegisterPage() {
       setTimeout(() => {
         router.push("/dashboard");
       }, 1500);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create account");
     } finally {
       setLoading(false);
     }
@@ -53,26 +54,10 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-[#050505] text-white flex flex-col justify-center items-center p-6 relative overflow-hidden">
-      
-      {/* Smooth GPU-Accelerated CSS Animated Background (Silky smooth, no CPU lag) */}
-      <div className="absolute inset-0 z-0">
-        <DotField
-          dotRadius={1.5}
-          dotSpacing={14}
-          bulgeStrength={67}
-          glowRadius={160}
-          sparkle={false}
-          waveAmplitude={0}
-          gradientFrom="rgba(34, 197, 94, 0.4)" 
-          gradientTo="rgba(16, 185, 129, 0.2)"
-          glowColor="#166534"
-        />
-      </div>
-
       <div className="w-full max-w-2xl z-10">
         <div className="flex flex-col items-center mb-8">
           <div className="bg-green-500/10 p-4 rounded-full mb-4 border border-green-500/20">
-            <Leaf className="w-8 h-8 text-green-500" />
+            <Image src="/greenloop-logo.webp" alt="GreenLoop logo" width={538} height={469} className="h-10 w-11 object-contain" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight mb-2">Join GreenLoop</h1>
           <p className="text-neutral-400 text-center text-sm">
@@ -99,12 +84,12 @@ export default function RegisterPage() {
             <div className="mb-8">
               <h2 className="text-xs font-semibold mb-4 text-neutral-400 uppercase tracking-wider">Select Your Role</h2>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {[
+                {([
                   { name: 'Household', icon: User },
                   { name: 'Business', icon: Building },
                   { name: 'Recycler', icon: Truck },
                   { name: 'NGO', icon: Users },
-                ].map((item) => {
+                ] as const).map((item) => {
                   const Icon = item.icon;
                   const isSelected = role === item.name;
                   return (
@@ -191,6 +176,13 @@ export default function RegisterPage() {
                 </SpecularButton>
               </div>
             </form>
+
+            <div className="flex items-center gap-4 py-4">
+              <div className="h-px flex-1 bg-neutral-900"></div>
+              <span className="text-[10px] uppercase tracking-wider text-neutral-500">Or sign up with</span>
+              <div className="h-px flex-1 bg-neutral-900"></div>
+            </div>
+            <GoogleAuthButton role={role} />
           </div>
 
         </div>

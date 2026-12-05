@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Image from "next/image";
 import Sidebar from "@/components/ui/Sidebar";
-import { MessageSquare, Send, Sparkles, User, Leaf } from "lucide-react";
+import { MessageSquare, Send, Sparkles, User } from "lucide-react";
 
 export default function ChatPage() {
   const [messages, setMessages] = useState([
@@ -16,30 +17,38 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typing]);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputVal.trim()) return;
+    if (!inputVal.trim() || typing) return;
 
     const userMsg = inputVal.trim();
+    const historySnapshot = messages;
     setMessages(prev => [...prev, { role: "user", text: userMsg }]);
     setInputVal("");
     setTyping(true);
 
-    // Simulate smart reply
-    setTimeout(() => {
-      setTyping(false);
-      let reply = "I can help with that! In general, recycling plastics saves up to 88% of the energy required to make them from raw materials. What specific material do you have?";
-      
-      if (userMsg.toLowerCase().includes("plastic")) {
-        reply = "Plastics with recycling symbols #1 (PET) and #2 (HDPE) are the most highly valued and widely accepted. You can check rates in the Marketplace tab!";
-      } else if (userMsg.toLowerCase().includes("metal") || userMsg.toLowerCase().includes("iron") || userMsg.toLowerCase().includes("aluminum")) {
-        reply = "Aluminum cans have one of the highest recovery values. Recycling aluminum saves 95% of the energy compared to refining raw bauxite!";
-      } else if (userMsg.toLowerCase().includes("paper") || userMsg.toLowerCase().includes("cardboard")) {
-        reply = "Clean corrugated cardboard has strong local scrap value. Avoid recycling cardboard contaminated with oil or food residue (like pizza boxes), as they weaken paper fibers during processing.";
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userMsg,
+          messages: historySnapshot,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to get response");
       }
-
-      setMessages(prev => [...prev, { role: "assistant", text: reply }]);
-    }, 1500);
+      setMessages(prev => [...prev, { role: "assistant", text: data.reply }]);
+    } catch (err: any) {
+      setMessages(prev => [
+        ...prev,
+        { role: "assistant", text: "Sorry, I had trouble connecting right now. Please try again in a moment." }
+      ]);
+    } finally {
+      setTyping(false);
+    }
   };
 
   return (
@@ -76,7 +85,7 @@ export default function ChatPage() {
                 <div key={i} className={`flex items-start gap-3 ${isAssistant ? "justify-start" : "justify-end"}`}>
                   {isAssistant && (
                     <div className="w-9 h-9 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center flex-shrink-0">
-                      <Leaf className="w-4 h-4 text-green-500" />
+                      <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-6 w-6 object-contain" />
                     </div>
                   )}
                   <div className={`p-4 rounded-2xl text-xs max-w-[70%] leading-relaxed ${
@@ -98,7 +107,7 @@ export default function ChatPage() {
             {typing && (
               <div className="flex items-start gap-3 justify-start">
                 <div className="w-9 h-9 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center">
-                  <Leaf className="w-4 h-4 text-green-500" />
+                  <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-6 w-6 object-contain" />
                 </div>
                 <div className="bg-neutral-950 border border-neutral-900 text-neutral-400 p-4 rounded-2xl text-xs flex gap-1 items-center">
                   <span className="w-1.5 h-1.5 bg-neutral-500 rounded-full animate-bounce"></span>

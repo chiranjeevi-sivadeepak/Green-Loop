@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import SpotlightCard from "@/components/ui/SpotlightCard";
 import Sidebar from "@/components/ui/Sidebar";
 import { Info, Leaf, Target, HeartHandshake, ShieldCheck, Zap } from "lucide-react";
@@ -100,7 +101,7 @@ export default function AboutPage() {
         {/* Footer Note */}
         <footer className="mt-16 text-center border-t border-neutral-900 pt-8 pb-12">
           <div className="flex items-center justify-center gap-2 mb-4">
-            <Leaf className="w-5 h-5 text-green-500" />
+            <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-6 w-7 object-contain" />
             <span className="text-lg font-bold text-white tracking-tight">GreenLoop</span>
           </div>
           <p className="text-sm text-neutral-500 font-medium">

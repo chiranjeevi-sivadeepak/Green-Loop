@@ -69,17 +69,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (userStr) {
       try {
         const user = JSON.parse(userStr);
-        setUserId(user._id);
+        const resolvedUserId = user._id || user.id || null;
+        setUserId(resolvedUserId);
         
-        // Fetch User Wallet
-        fetch(`/api/user/wallet?userId=${user._id}`)
-          .then(res => res.json())
-          .then(data => {
-            if (data.success) {
-              setWalletBalance(data.walletBalance);
-              setCarbonOffset(data.carbonOffset);
-            }
-          });
+        if (resolvedUserId) {
+          // Fetch User Wallet
+          fetch(`/api/user/wallet?userId=${resolvedUserId}`)
+            .then(res => res.json())
+            .then(data => {
+              if (data.success) {
+                setWalletBalance(data.walletBalance);
+                setCarbonOffset(data.carbonOffset);
+              }
+            })
+            .catch(err => console.error("Wallet fetch failed:", err));
+        }
       } catch (e) {
         console.error(e);
       }
@@ -168,6 +172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateWallet = async (amount: number) => {
+    setWalletBalance(prev => Math.max(0, prev + amount));
     if (!userId) return;
     const res = await fetch("/api/user/wallet", {
       method: "PATCH",
@@ -179,6 +184,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addOffset = async (amount: number) => {
+    setCarbonOffset(prev => Math.max(0, prev + amount));
     if (!userId) return;
     const res = await fetch("/api/user/wallet", {
       method: "PATCH",

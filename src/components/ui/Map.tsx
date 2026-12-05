@@ -47,7 +47,11 @@ function MapUpdater({ center }: { center: [number, number] }) {
 }
 
 export default function Map({ userLocation, hubLocation, routeGeoJSON, extraMarkers }: MapProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || "7668cbd8cb2446b1b408e8ef0bfa4f2c";
+  const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
+
+  if (!apiKey) {
+    return <div className="flex h-full w-full items-center justify-center bg-neutral-900 text-xs text-neutral-500">Map service is not configured.</div>;
+  }
   
   // Convert GeoJSON coords (lon, lat) to Leaflet format (lat, lon)
   const getPolylinePositions = () => {

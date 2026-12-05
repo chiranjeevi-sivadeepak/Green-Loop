@@ -3,12 +3,15 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/ui/Sidebar";
 import SpotlightCard from "@/components/ui/SpotlightCard";
-import { User, ShieldCheck, HelpCircle, FileText, Gift, Coins, Settings, Award, Trophy, Medal } from "lucide-react";
-import Link from "next/link";
+import { User, ShieldCheck, HelpCircle, FileText, Gift, Coins, Settings, Award, Trophy, Medal, AlertCircle } from "lucide-react";
+import { useAppStore } from "@/context/AppContext";
 
 export default function ProfilePage() {
+  const { walletBalance, carbonOffset, updateWallet, addNotification } = useAppStore();
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [redeemSuccess, setRedeemSuccess] = useState(false);
+  const [redeemMessage, setRedeemMessage] = useState<string | null>(null);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
 
   useEffect(() => {
     const localData = localStorage.getItem('greenloop-user');
@@ -19,11 +22,25 @@ export default function ProfilePage() {
     }
   }, []);
 
-  const handleRedeem = () => {
-    setRedeemSuccess(true);
-    setTimeout(() => {
-      setRedeemSuccess(false);
-    }, 2500);
+  const handleRedeem = async (cost: number, label: string) => {
+    setRedeemError(null);
+    setRedeemMessage(null);
+    if (walletBalance < cost) {
+      setRedeemError(`Insufficient Green Coins. You need ${cost.toLocaleString()} GC for ${label}.`);
+      return;
+    }
+    setRedeeming(true);
+    try {
+      await updateWallet(-cost);
+      const code = `GL-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      await addNotification("Reward Redeemed", `Redeemed ${cost} GC for ${label}. Voucher code: ${code}`);
+      setRedeemMessage(`Redeemed ${label}! Voucher code: ${code}`);
+      setTimeout(() => setRedeemMessage(null), 5000);
+    } catch {
+      setRedeemError("Failed to process redemption. Please try again.");
+    } finally {
+      setRedeeming(false);
+    }
   };
 
   return (
@@ -72,6 +89,9 @@ export default function ProfilePage() {
                   </span>
                   <span className="text-[9px] font-bold bg-blue-500/10 border border-blue-500/20 text-blue-400 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                     Verified Account ✓
+                  </span>
+                  <span className="text-[9px] font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    {carbonOffset.toFixed(1)} kg CO₂ Offset
                   </span>
                 </div>
               </div>
@@ -136,33 +156,57 @@ export default function ProfilePage() {
                   <p className="text-[10px] text-neutral-500 font-semibold uppercase tracking-wider">Rewards Wallet</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Coins className="w-5 h-5 text-green-400" />
-                    <span className="text-2xl font-black text-white">2,450 GC</span>
+                    <span className="text-2xl font-black text-white">{walletBalance.toLocaleString()} GC</span>
                   </div>
                 </div>
                 <button 
-                  onClick={handleRedeem}
-                  className="bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition-colors shadow-md"
+                  disabled={redeeming}
+                  onClick={() => handleRedeem(1000, "₹100 Amazon e-Gift Voucher")}
+                  className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition-colors shadow-md"
                 >
-                  Redeem Coins
+                  {redeeming ? "Processing..." : "Redeem 1,000 GC"}
                 </button>
               </div>
 
-              {redeemSuccess && (
+              {redeemMessage && (
                 <div className="p-3 bg-green-950/30 border border-green-500/30 text-green-400 text-xs rounded-lg flex items-center gap-1.5">
-                  <Gift className="w-4 h-4 text-green-400" />
-                  Redeem successful! Code sent to your email.
+                  <Gift className="w-4 h-4 text-green-400 shrink-0" />
+                  <span>{redeemMessage}</span>
+                </div>
+              )}
+
+              {redeemError && (
+                <div className="p-3 bg-red-950/30 border border-red-500/30 text-red-400 text-xs rounded-lg flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>{redeemError}</span>
                 </div>
               )}
 
               <div className="space-y-2 pt-3 border-t border-neutral-900 text-[10px] text-neutral-400">
-                <div className="flex items-center gap-2 bg-neutral-950 p-3 rounded-lg border border-neutral-900">
-                  <Gift className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                  <span>₹100 Amazon e-Gift Voucher (1000 GC)</span>
-                </div>
-                <div className="flex items-center gap-2 bg-neutral-950 p-3 rounded-lg border border-neutral-900">
-                  <Gift className="w-4 h-4 text-green-500 flex-shrink-0" />
-                  <span>₹250 Direct Paytm Cash Transfer (2500 GC)</span>
-                </div>
+                <button
+                  type="button"
+                  disabled={redeeming}
+                  onClick={() => handleRedeem(1000, "₹100 Amazon e-Gift Voucher")}
+                  className="w-full flex items-center justify-between gap-2 bg-neutral-950 hover:bg-neutral-900 p-3 rounded-lg border border-neutral-900 transition-colors text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Gift className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                    <span>₹100 Amazon e-Gift Voucher (1,000 GC)</span>
+                  </span>
+                  <span className="text-green-400 font-bold">Redeem</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={redeeming}
+                  onClick={() => handleRedeem(2500, "₹250 Direct Paytm Cash Transfer")}
+                  className="w-full flex items-center justify-between gap-2 bg-neutral-950 hover:bg-neutral-900 p-3 rounded-lg border border-neutral-900 transition-colors text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Gift className="w-4 h-4 text-green-500 flex-shrink-0" />
+                    <span>₹250 Direct Paytm Cash Transfer (2,500 GC)</span>
+                  </span>
+                  <span className="text-green-400 font-bold">Redeem</span>
+                </button>
               </div>
             </SpotlightCard>
           </div>

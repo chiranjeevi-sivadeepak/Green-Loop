@@ -5,44 +5,73 @@ import Sidebar from "@/components/ui/Sidebar";
 import SpotlightCard from "@/components/ui/SpotlightCard";
 import { ShieldCheck, Users, ShoppingCart, Truck, Check, X, AlertCircle } from "lucide-react";
 
+type AdminUser = {
+  _id: string;
+  name: string;
+  email: string;
+  role: string;
+  status?: "Active" | "Pending Verification";
+};
+
+type AdminListing = {
+  _id: string;
+  name: string;
+  category: string;
+  seller: string;
+  status?: "Available" | "Unavailable";
+};
+
 export default function AdminPage() {
-  const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({ totalUsers: 0, totalListings: 0, totalPickups: 0 });
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [listings, setListings] = useState<AdminListing[]>([]);
 
-  useEffect(() => {
-    const localData = localStorage.getItem('greenloop-user');
-    if (localData) {
-      try {
-        setCurrentUser(JSON.parse(localData));
-      } catch (e) {}
+  const fetchAdminData = async () => {
+    try {
+      const res = await fetch("/api/admin");
+      const data = await res.json();
+      if (data.success) {
+        setStats(data.stats);
+        setUsers(data.users || []);
+        setListings(data.listings || []);
+      }
+    } catch (err) {
+      console.error("Failed to load admin data:", err);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  }, []);
-
-  // Mock Admin Action Queue
-  const [users, setUsers] = useState([
-    { id: 1, name: "Rahul S.", email: "rahul@gmail.com", role: "Household", status: "Active" },
-    { id: 2, name: "Metro Retailers", email: "metro@retail.in", role: "Business", status: "Pending Verification" },
-    { id: 3, name: "Green Planet Recyclers", email: "contact@greenplanet.co", role: "Recycler", status: "Active" }
-  ]);
-
-  const [pendingListings, setPendingListings] = useState([
-    { id: 1, title: "100kg Lead Acid Batteries", category: "E-Waste", seller: "Metro Retailers", status: "Pending Audit" },
-    { id: 2, title: "12kg Waste Copper Cables", category: "Metal", seller: "Rahul S.", status: "Pending Audit" }
-  ]);
-
-  const handleVerifyUser = (userId: number) => {
-    setUsers(users.map(u => u.id === userId ? { ...u, status: "Active" } : u));
   };
 
-  const handleApproveListing = (listingId: number) => {
-    setPendingListings(pendingListings.filter(l => l.id !== listingId));
+  useEffect(() => {
+    fetchAdminData();
+  }, []);
+
+  const handleVerifyUser = async (userId: string, status: "Active" | "Pending Verification") => {
+    const res = await fetch("/api/admin", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "verifyUser", id: userId, status }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      setUsers(prev => prev.map(u => u._id === userId ? { ...u, status } : u));
+    }
+  };
+
+  const handleToggleListing = async (listingId: string, nextStatus: "Available" | "Unavailable") => {
+    const res = await fetch("/api/admin", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "updateListing", id: listingId, status: nextStatus }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      setListings(prev => prev.map(l => l._id === listingId ? { ...l, status: nextStatus } : l));
+    }
   };
 
   if (loading) return null;
-
-  // Simple permission check (we can fallback to allowing standard display for local dev review)
-  const isAdmin = currentUser?.role === "Admin" || true; 
 
   return (
     <div className="min-h-screen bg-[#050505] text-white flex flex-col md:flex-row font-sans">
@@ -68,9 +97,9 @@ export default function AdminPage() {
         {/* Dashboard overview counters */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
-            { label: "Total Registered Users", val: "1,248 Accounts", icon: Users },
-            { label: "Active Marketplace Listings", val: "84 Listings", icon: ShoppingCart },
-            { label: "Scheduled Collector Pickups", val: "16 Bookings", icon: Truck },
+            { label: "Total Registered Users", val: `${stats.totalUsers} Accounts`, icon: Users },
+            { label: "Active Marketplace Listings", val: `${stats.totalListings} Listings`, icon: ShoppingCart },
+            { label: "Scheduled Collector Pickups", val: `${stats.totalPickups} Bookings`, icon: Truck },
           ].map((item, i) => {
             const Icon = item.icon;
             return (
@@ -92,64 +121,72 @@ export default function AdminPage() {
           
           {/* User Verification queue */}
           <SpotlightCard spotlightColor="rgba(34, 197, 94, 0.12)" className="!p-5 bg-[#0c0c0c] border border-neutral-900 rounded-2xl space-y-4">
-            <h3 className="text-sm font-bold text-neutral-200">Pending User Verifications</h3>
+            <h3 className="text-sm font-bold text-neutral-200">Registered Users & Verification</h3>
             
-            <div className="space-y-3">
-              {users.filter(u => u.status.includes("Pending")).length > 0 ? (
-                users.filter(u => u.status.includes("Pending")).map((user) => (
-                  <div key={user.id} className="flex justify-between items-center p-3 bg-neutral-950 rounded-xl border border-neutral-900">
+            <div className="space-y-3 max-h-80 overflow-y-auto">
+              {users.length > 0 ? (
+                users.map((user) => (
+                  <div key={user._id} className="flex justify-between items-center p-3 bg-neutral-950 rounded-xl border border-neutral-900">
                     <div>
                       <p className="text-xs font-semibold text-white">{user.name}</p>
-                      <p className="text-[10px] text-neutral-500 mt-0.5">{user.email} • {user.role}</p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">{user.email} • {user.role} • {user.status || "Active"}</p>
                     </div>
                     <div className="flex gap-2">
                       <button 
-                        onClick={() => handleVerifyUser(user.id)}
+                        onClick={() => handleVerifyUser(user._id, "Active")}
                         className="bg-green-600 hover:bg-green-500 text-white p-1.5 rounded-lg transition-colors"
-                        title="Verify User"
+                        title="Mark Active"
                       >
                         <Check className="w-4 h-4" />
                       </button>
-                      <button className="bg-neutral-900 border border-neutral-850 hover:bg-neutral-800 text-neutral-400 p-1.5 rounded-lg transition-colors">
+                      <button
+                        onClick={() => handleVerifyUser(user._id, "Pending Verification")}
+                        className="bg-neutral-900 border border-neutral-850 hover:bg-neutral-800 text-neutral-400 p-1.5 rounded-lg transition-colors"
+                        title="Flag Pending"
+                      >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-neutral-500 text-center py-6">All user registrations verified.</p>
+                <p className="text-xs text-neutral-500 text-center py-6">No registered users yet.</p>
               )}
             </div>
           </SpotlightCard>
 
           {/* Listing Verification queue */}
           <SpotlightCard spotlightColor="rgba(34, 197, 94, 0.1)" className="!p-5 bg-[#0c0c0c] border border-neutral-900 rounded-2xl space-y-4">
-            <h3 className="text-sm font-bold text-neutral-200">Pending Listing Audits</h3>
+            <h3 className="text-sm font-bold text-neutral-200">Marketplace Listing Audits</h3>
 
-            <div className="space-y-3">
-              {pendingListings.length > 0 ? (
-                pendingListings.map((listing) => (
-                  <div key={listing.id} className="flex justify-between items-center p-3 bg-neutral-950 rounded-xl border border-neutral-900">
+            <div className="space-y-3 max-h-80 overflow-y-auto">
+              {listings.length > 0 ? (
+                listings.map((listing) => (
+                  <div key={listing._id} className="flex justify-between items-center p-3 bg-neutral-950 rounded-xl border border-neutral-900">
                     <div>
-                      <p className="text-xs font-semibold text-white">{listing.title}</p>
-                      <p className="text-[10px] text-neutral-500 mt-0.5">By {listing.seller} • {listing.category}</p>
+                      <p className="text-xs font-semibold text-white">{listing.name}</p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">By {listing.seller} • {listing.category} • {listing.status || "Available"}</p>
                     </div>
                     <div className="flex gap-2">
                       <button 
-                        onClick={() => handleApproveListing(listing.id)}
+                        onClick={() => handleToggleListing(listing._id, "Available")}
                         className="bg-green-600 hover:bg-green-500 text-white p-1.5 rounded-lg transition-colors"
-                        title="Approve Listing"
+                        title="Approve / Mark Available"
                       >
                         <Check className="w-4 h-4" />
                       </button>
-                      <button className="bg-neutral-900 border border-neutral-850 hover:bg-neutral-800 text-neutral-400 p-1.5 rounded-lg transition-colors">
+                      <button
+                        onClick={() => handleToggleListing(listing._id, "Unavailable")}
+                        className="bg-neutral-900 border border-neutral-850 hover:bg-neutral-800 text-neutral-400 p-1.5 rounded-lg transition-colors"
+                        title="Mark Unavailable"
+                      >
                         <AlertCircle className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-neutral-500 text-center py-6">All listings audited.</p>
+                <p className="text-xs text-neutral-500 text-center py-6">No marketplace listings found.</p>
               )}
             </div>
           </SpotlightCard>

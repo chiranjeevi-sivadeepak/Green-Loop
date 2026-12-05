@@ -30,6 +30,19 @@ const UserSchema = new Schema({
   carbonOffset: {
     type: Number,
     default: 48.5,
+  },
+  status: {
+    type: String,
+    enum: ['Active', 'Pending Verification'],
+    default: 'Active',
+  },
+  otpCode: {
+    type: String,
+    default: null,
+  },
+  otpExpires: {
+    type: Date,
+    default: null,
   }
 });
 

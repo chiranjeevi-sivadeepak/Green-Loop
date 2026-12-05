@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { MessageSquare, Send, User, Leaf, X } from "lucide-react";
+import Image from "next/image";
+import { MessageSquare, Send, User, X } from "lucide-react";
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,30 +19,38 @@ export default function ChatWidget() {
     }
   }, [messages, typing, isOpen]);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputVal.trim()) return;
+    if (!inputVal.trim() || typing) return;
 
     const userMsg = inputVal.trim();
+    const historySnapshot = messages;
     setMessages(prev => [...prev, { role: "user", text: userMsg }]);
     setInputVal("");
     setTyping(true);
 
-    // Simulate smart reply
-    setTimeout(() => {
-      setTyping(false);
-      let reply = "I can help with that! In general, recycling plastics saves up to 88% of the energy required to make them from raw materials. What specific material do you have?";
-      
-      if (userMsg.toLowerCase().includes("plastic")) {
-        reply = "Plastics with recycling symbols #1 (PET) and #2 (HDPE) are the most highly valued and widely accepted. You can check rates in the Marketplace tab!";
-      } else if (userMsg.toLowerCase().includes("metal") || userMsg.toLowerCase().includes("iron") || userMsg.toLowerCase().includes("aluminum")) {
-        reply = "Aluminum cans have one of the highest recovery values. Recycling aluminum saves 95% of the energy compared to refining raw bauxite!";
-      } else if (userMsg.toLowerCase().includes("paper") || userMsg.toLowerCase().includes("cardboard")) {
-        reply = "Clean corrugated cardboard has strong local scrap value. Avoid recycling cardboard contaminated with oil or food residue (like pizza boxes), as they weaken paper fibers during processing.";
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userMsg,
+          messages: historySnapshot,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to get response");
       }
-
-      setMessages(prev => [...prev, { role: "assistant", text: reply }]);
-    }, 1500);
+      setMessages(prev => [...prev, { role: "assistant", text: data.reply }]);
+    } catch {
+      setMessages(prev => [
+        ...prev,
+        { role: "assistant", text: "Unable to reach Eco Assistant right now. Please try again shortly." }
+      ]);
+    } finally {
+      setTyping(false);
+    }
   };
 
   return (
@@ -61,7 +70,7 @@ export default function ChatWidget() {
         <div className="bg-neutral-900 border-b border-neutral-800 p-4 rounded-t-2xl flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-green-500/10 border border-green-500/30 flex items-center justify-center">
-              <Leaf className="w-4 h-4 text-green-500" />
+              <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-6 w-6 object-contain" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-white leading-none">Eco Assistant</h3>
@@ -86,7 +95,7 @@ export default function ChatWidget() {
               <div key={i} className={`flex items-end gap-2 ${isAssistant ? "justify-start" : "justify-end"}`}>
                 {isAssistant && (
                   <div className="w-6 h-6 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center flex-shrink-0">
-                    <Leaf className="w-3 h-3 text-green-500" />
+                    <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-5 w-5 object-contain" />
                   </div>
                 )}
                 <div className={`p-3 rounded-2xl text-xs max-w-[80%] leading-relaxed ${
@@ -103,7 +112,7 @@ export default function ChatWidget() {
           {typing && (
             <div className="flex items-end gap-2 justify-start">
               <div className="w-6 h-6 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center flex-shrink-0">
-                <Leaf className="w-3 h-3 text-green-500" />
+                <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-5 w-5 object-contain" />
               </div>
               <div className="bg-neutral-900 border border-neutral-800 text-neutral-400 p-3 rounded-2xl rounded-bl-none text-xs flex gap-1 items-center">
                 <span className="w-1.5 h-1.5 bg-neutral-500 rounded-full animate-bounce"></span>

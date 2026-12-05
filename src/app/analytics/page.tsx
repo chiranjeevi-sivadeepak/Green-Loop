@@ -5,6 +5,7 @@ import Sidebar from "@/components/ui/Sidebar";
 import SpotlightCard from "@/components/ui/SpotlightCard";
 import { BarChart3, Cloud, TreePine, Droplet, Zap, Download, ShieldCheck, PieChart as PieChartIcon, ArrowUpRight, Award, Info } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from "recharts";
+import { useAppStore } from "@/context/AppContext";
 
 const carbonData = [
   { month: "Feb", carbon: 12 },
@@ -23,17 +24,47 @@ const wasteMixData = [
 ];
 
 export default function AnalyticsPage() {
+  const { carbonOffset, walletBalance, pickups, marketplaceItems } = useAppStore();
   const [downloading, setDownloading] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
 
   const handleDownloadReport = () => {
     setDownloading(true);
     setDownloaded(false);
-    setTimeout(() => {
-      setDownloading(false);
-      setDownloaded(true);
-      setTimeout(() => setDownloaded(false), 3000);
-    }, 2000);
+
+    const rows = [
+      ["GreenLoop ESG & Sustainability Report", new Date().toISOString()],
+      [],
+      ["Metric", "Value", "Unit"],
+      ["Total Carbon Offset", carbonOffset.toFixed(1), "kg CO2"],
+      ["Green Coins Balance", walletBalance.toString(), "GC"],
+      ["Scheduled Pickups", pickups.length.toString(), "Bookings"],
+      ["Marketplace Listings", marketplaceItems.length.toString(), "Items"],
+      ["Estimated Trees Saved", "7.2", "Mature Trees"],
+      ["Water Conserved", "1850", "Liters"],
+      ["Energy Recovered", "164", "kWh"],
+      [],
+      ["Month", "Carbon Offset (kg CO2)"],
+      ...carbonData.map((d) => [d.month, d.carbon.toString()]),
+      [],
+      ["Material", "Share (%)"],
+      ...wasteMixData.map((w) => [w.name, w.value.toString()]),
+    ];
+
+    const csvContent = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `greenloop-esg-report-${new Date().toISOString().split("T")[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setDownloading(false);
+    setDownloaded(true);
+    setTimeout(() => setDownloaded(false), 3000);
   };
 
   return (
@@ -128,7 +159,7 @@ export default function AnalyticsPage() {
                 <div className="p-2 bg-slate-500/10 rounded-lg"><Cloud className="w-5 h-5 text-slate-400" /></div>
                 <h3 className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">Carbon Kept Out</h3>
               </div>
-              <p className="text-2xl font-black text-white">38.2 <span className="text-sm font-medium text-neutral-500">kg CO₂</span></p>
+              <p className="text-2xl font-black text-white">{carbonOffset.toFixed(1)} <span className="text-sm font-medium text-neutral-500">kg CO₂</span></p>
               <p className="text-[10px] text-neutral-500 mt-3 border-t border-neutral-900 pt-3">
                 Equal to taking a gas-powered car off the road for a 150-kilometer journey.
               </p>

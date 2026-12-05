@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import Image from "next/image";
 import { 
   LayoutDashboard, 
   ShoppingCart, 
@@ -12,7 +13,6 @@ import {
   User, 
   ShieldCheck, 
   Settings, 
-  Leaf, 
   LogOut,
   Bell,
   Info,
@@ -66,7 +66,9 @@ export default function Sidebar() {
     { name: "AI Scanner", href: "/scan", icon: ScanLine },
     { name: "Pickups", href: "/pickup", icon: Truck },
     { name: "Analytics & Reports", href: "/analytics", icon: BarChart3 },
+    { name: "AI Eco Chat", href: "/chat", icon: MessageSquare },
     { name: "Profile & Rewards", href: "/profile", icon: User },
+    { name: "Admin Panel", href: "/admin", icon: ShieldCheck },
     { name: "About Us", href: "/about", icon: Info },
   ];
 
@@ -76,7 +78,7 @@ export default function Sidebar() {
       <aside className="hidden md:flex flex-col w-64 bg-[#0a0a0a] border-r border-neutral-900 h-screen fixed left-0 top-0 z-30">
         {/* Logo */}
         <div className="p-6 border-b border-neutral-900 flex items-center gap-2">
-          <Leaf className="w-6 h-6 text-green-500" />
+          <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-7 w-8 object-contain shrink-0" />
           <span className="text-xl font-bold tracking-tight text-white">GreenLoop</span>
         </div>
 
@@ -193,7 +195,7 @@ export default function Sidebar() {
       {/* Mobile Top Header */}
       <header className="flex md:hidden items-center justify-between p-4 border-b border-neutral-900 bg-[#050505] sticky top-0 z-40 w-full">
         <div className="flex items-center gap-2">
-          <Leaf className="w-5 h-5 text-green-500" />
+          <Image src="/greenloop-logo.webp" alt="" width={538} height={469} className="h-6 w-7 object-contain shrink-0" />
           <span className="text-lg font-bold text-white tracking-tight">GreenLoop</span>
         </div>
         <div className="flex items-center gap-4">

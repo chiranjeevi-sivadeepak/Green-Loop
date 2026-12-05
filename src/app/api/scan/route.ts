@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
     const groqKey = process.env.GROQ_API_KEY;
     const geminiKey = process.env.GEMINI_API_KEY;
-    const hfKey = process.env.HUGGINGFACE_API_KEY;
+    const hfKey = process.env.HUGGINGFACE_API_KEY || process.env.HUGGINGFACEHUB_API_TOKEN;
 
     // Parse base64 data
     const matches = image.match(/^data:(image\/[a-zA-Z0-9.-]+);base64,(.+)$/);
@@ -109,27 +109,29 @@ Respond ONLY with raw JSON. Do not include markdown code block formatting or bac
 
     // 2. Try Gemini Vision API (if key is set)
     if (geminiKey && geminiKey !== "YOUR_GEMINI_API_KEY") {
-      try {
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-        const imagePart = {
-          inlineData: {
-            data: base64Data,
-            mimeType: mimeType
-          }
-        };
+      const genAI = new GoogleGenerativeAI(geminiKey);
+      const imagePart = {
+        inlineData: {
+          data: base64Data,
+          mimeType: mimeType
+        }
+      };
 
-        const response = await model.generateContent([prompt, imagePart]);
-        const text = response.response.text().trim();
-        const cleanedText = text
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/, '')
-          .replace(/\s*```$/, '')
-          .trim();
+      for (const modelName of ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash']) {
+        try {
+          const model = genAI.getGenerativeModel({ model: modelName });
+          const response = await model.generateContent([prompt, imagePart]);
+          const text = response.response.text().trim();
+          const cleanedText = text
+            .replace(/^```json\s*/i, '')
+            .replace(/^```\s*/, '')
+            .replace(/\s*```$/, '')
+            .trim();
 
-        return NextResponse.json(JSON.parse(cleanedText));
-      } catch (geminiError) {
-        console.error('Gemini API failed, using local heuristics...', geminiError);
+          return NextResponse.json(JSON.parse(cleanedText));
+        } catch (geminiError) {
+          console.error(`Gemini API failed (${modelName}), trying next...`, geminiError);
+        }
       }
     }
 

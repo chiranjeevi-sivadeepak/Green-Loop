@@ -11,6 +11,9 @@ export default function MarketplacePage() {
   const { marketplaceItems, updateWallet, updateMarketplaceItemStatus, removeMarketplaceItem, addNotification, addMarketplaceItem } = useAppStore();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"Sell" | "Donate">("Sell");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [showFilters, setShowFilters] = useState(false);
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newItemParams, setNewItemParams] = useState({
@@ -22,18 +25,51 @@ export default function MarketplacePage() {
     type: "Sell" as "Sell" | "Donate"
   });
 
-  const filteredItems = marketplaceItems.filter(item => item.type === activeTab);
+  const CATEGORIES = ["All", "Plastics", "Paper", "Metal", "E-Waste", "Glass", "Organic"];
+
+  const CATEGORY_IMAGE_MAP: Record<string, string> = {
+    Plastics: "/plastic_drums.png",
+    Paper: "/cardboard_scraps.png",
+    Metal: "/items/copper.jpg",
+    "E-Waste": "/items/ewaste.jpg",
+    Glass: "/items/glass.jpg",
+    Organic: "/items/compost.jpg",
+  };
+
+  const filteredItems = marketplaceItems.filter(item => {
+    if (item.type !== activeTab) return false;
+    if (selectedCategory !== "All" && item.category !== selectedCategory) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.seller.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const handleCreateListing = (e: React.FormEvent) => {
     e.preventDefault();
+    let sellerName = "GreenLoop Member";
+    try {
+      const rawUser = localStorage.getItem("greenloop-user");
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed?.name) sellerName = parsed.name;
+      }
+    } catch {}
+
     addMarketplaceItem({
       name: newItemParams.name,
       category: newItemParams.category,
       weight: newItemParams.weight + " kg",
       location: newItemParams.location,
       price: newItemParams.type === "Donate" ? "Free (Donation)" : `₹${newItemParams.price}`,
-      image: `/plastic_drums.png`, // Generic fallback image
-      seller: "Current User",
+      image: CATEGORY_IMAGE_MAP[newItemParams.category] || "/plastic_drums.png",
+      seller: sellerName,
       type: newItemParams.type,
       status: "Available"
     });
@@ -104,18 +140,49 @@ export default function MarketplacePage() {
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
-            <input 
-              type="text" 
-              placeholder={`Search ${activeTab === "Sell" ? "materials, sellers..." : "donations, NGOs..."}`}
-              className="w-full bg-[#0c0c0c] border border-neutral-900 rounded-xl pl-11 pr-4 py-3.5 text-xs text-white focus:outline-none focus:border-green-500"
-            />
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${activeTab === "Sell" ? "materials, sellers, locations..." : "donations, NGOs, locations..."}`}
+                className="w-full bg-[#0c0c0c] border border-neutral-900 rounded-xl pl-11 pr-4 py-3.5 text-xs text-white focus:outline-none focus:border-green-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilters(!showFilters)}
+              className={`border font-bold py-3.5 px-6 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 sm:w-auto ${
+                showFilters || selectedCategory !== "All"
+                  ? "bg-green-600/15 border-green-500/40 text-green-400"
+                  : "bg-[#0c0c0c] border-neutral-900 hover:bg-neutral-900 text-neutral-300"
+              }`}
+            >
+              <Filter className="w-4 h-4" /> Filters {selectedCategory !== "All" ? `(${selectedCategory})` : ""}
+            </button>
           </div>
-          <button className="bg-[#0c0c0c] border border-neutral-900 hover:bg-neutral-900 text-neutral-300 font-bold py-3.5 px-6 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 sm:w-auto">
-            <Filter className="w-4 h-4" /> Filters
-          </button>
+
+          {showFilters && (
+            <div className="flex flex-wrap gap-2 p-3 bg-[#0c0c0c] border border-neutral-900 rounded-xl">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    selectedCategory === cat
+                      ? "bg-green-600 text-white"
+                      : "bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Dynamic Items Grid */}

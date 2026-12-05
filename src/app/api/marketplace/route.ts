@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import MarketplaceItem from "@/models/MarketplaceItem";
 
+const LEGACY_IMAGE_MAP: Record<string, string> = {
+  "/office_paper.png": "/items/office_paper.jpg",
+  "/ewaste.png": "/items/ewaste.jpg",
+  "/glass_bottles.png": "/items/glass.jpg",
+  "/scrap_metal.png": "/items/steel.jpg",
+  "/copper_wire.png": "/items/copper.jpg",
+  "/organic_compost.png": "/items/compost.jpg",
+  "/mixed_textiles.png": "/items/plastics.jpg",
+};
+
 export async function GET() {
   try {
     await connectToDatabase();
@@ -36,7 +46,7 @@ export async function GET() {
           weight: "30 kg",
           location: "Tech Park, Tower 2",
           price: "Free (Donation)",
-          image: "/office_paper.png",
+          image: "/items/office_paper.jpg",
           seller: "Startup Inc",
           type: "Donate"
         },
@@ -46,7 +56,7 @@ export async function GET() {
           weight: "210 kg",
           location: "Tech Park, Tower 5",
           price: "₹18,000",
-          image: "/ewaste.png",
+          image: "/items/ewaste.jpg",
           seller: "Global Tech Solutions",
           type: "Sell"
         },
@@ -56,7 +66,7 @@ export async function GET() {
           weight: "450 kg",
           location: "Brewery District, Zone 3",
           price: "₹3,200",
-          image: "/glass_bottles.png",
+          image: "/items/glass.jpg",
           seller: "City Beverages",
           type: "Sell"
         },
@@ -66,7 +76,7 @@ export async function GET() {
           weight: "800 kg",
           location: "Industrial Estate, Sector 9",
           price: "₹35,000",
-          image: "/scrap_metal.png",
+          image: "/items/steel.jpg",
           seller: "Ironworks Ltd.",
           type: "Sell"
         },
@@ -76,7 +86,7 @@ export async function GET() {
           weight: "45 kg",
           location: "Electronic City, Phase 1",
           price: "₹22,500",
-          image: "/copper_wire.png",
+          image: "/items/copper.jpg",
           seller: "Circuit Assemblers",
           type: "Sell"
         },
@@ -86,7 +96,7 @@ export async function GET() {
           weight: "150 kg",
           location: "Greenbelt Farms",
           price: "Free (Donation)",
-          image: "/organic_compost.png",
+          image: "/items/compost.jpg",
           seller: "Community Gardens",
           type: "Donate"
         }
@@ -94,8 +104,12 @@ export async function GET() {
       await MarketplaceItem.insertMany(defaultItems);
     }
 
-    const items = await MarketplaceItem.find({}).sort({ createdAt: -1 });
-    return NextResponse.json({ success: true, data: items });
+    const items = await MarketplaceItem.find({}).sort({ createdAt: -1 }).lean();
+    const normalizedItems = items.map((item: any) => ({
+      ...item,
+      image: LEGACY_IMAGE_MAP[item.image] || item.image,
+    }));
+    return NextResponse.json({ success: true, data: normalizedItems });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

@@ -1,62 +1,52 @@
 import { NextResponse } from 'next/server';
+import { OAuth2Client } from 'google-auth-library';
 import connectToDatabase from '@/lib/db';
 import User from '@/models/User';
 
-// Helper to decode JWT payload without external library for simplicity and robustness
-function decodeJWT(token: string) {
-  try {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch (e) {
-    return null;
-  }
-}
+const googleClient = new OAuth2Client();
+const allowedRoles = ['Household', 'Business', 'Recycler', 'NGO'] as const;
 
 export async function POST(req: Request) {
   try {
-    await connectToDatabase();
     const body = await req.json();
-    
-    let email = "";
-    let name = "";
-    let imageUrl = "";
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    const credential = body.credential;
 
-    // If it's a real Google ID Token (credential JWT)
-    if (body.credential) {
-      const payload = decodeJWT(body.credential);
-      if (payload) {
-        email = payload.email;
-        name = payload.name || payload.given_name || "Google User";
-        imageUrl = payload.picture || "";
-      } else {
-        return NextResponse.json({ error: 'Invalid Google credential token' }, { status: 400 });
-      }
-    } else {
-      // Fallback/mock support for development/testing
-      email = body.email;
-      name = body.name || "Google User";
-      imageUrl = body.imageUrl || "https://i.pravatar.cc/100?img=11";
+    if (!clientId) {
+      return NextResponse.json({ error: 'Google sign-in is not configured' }, { status: 503 });
     }
 
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    if (typeof credential !== 'string' || !credential) {
+      return NextResponse.json({ error: 'Google credential is required' }, { status: 400 });
     }
 
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: clientId });
+      payload = ticket.getPayload();
+    } catch (error) {
+      console.error('Google ID token verification failed:', error);
+      return NextResponse.json({ error: 'Google credential is invalid or expired' }, { status: 401 });
+    }
+
+    if (!payload?.email || payload.email_verified !== true) {
+      return NextResponse.json({ error: 'A verified Google email is required' }, { status: 401 });
+    }
+
+    await connectToDatabase();
+
+    const email = payload.email;
+    const name = payload.name || payload.given_name || 'Google User';
+    const imageUrl = payload.picture || '';
+    const requestedRole = body.role;
+    const role = allowedRoles.find((allowedRole) => allowedRole === requestedRole) || 'Household';
     let user = await User.findOne({ email });
 
-    // Auto register if user doesn't exist yet
     if (!user) {
       user = new User({
         email,
         name,
-        role: 'Household' // Default role
+        role
       });
       await user.save();
     } else if (name && user.name !== name && name !== "Google User") {
@@ -85,8 +75,9 @@ export async function POST(req: Request) {
     });
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Google login error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Google sign-in failed';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

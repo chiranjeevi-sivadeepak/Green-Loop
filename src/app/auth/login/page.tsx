@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail, Lock, Leaf } from "lucide-react";
+import Image from "next/image";
+import { Mail, Lock } from "lucide-react";
 import SpecularButton from "@/components/ui/SpecularButton";
-import DotField from "@/components/ui/DotField";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,69 +15,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  // Load Google Client SDK
-  useEffect(() => {
-    const loadGoogleSdk = () => {
-      if (document.getElementById("google-gsi-script")) return;
-      const script = document.createElement("script");
-      script.src = "https://accounts.google.com/gsi/client";
-      script.id = "google-gsi-script";
-      script.async = true;
-      script.defer = true;
-      script.onload = () => initializeGoogleButton();
-      document.head.appendChild(script);
-    };
-
-    const initializeGoogleButton = () => {
-      const google = (window as any).google;
-      if (google) {
-        google.accounts.id.initialize({
-          // Replace with real client ID or use a placeholder for local testing
-          client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "1041935661608-n36bspmtikf8f2nveoalrmpnb34032m7.apps.googleusercontent.com",
-          callback: handleGoogleCredentialResponse,
-        });
-        google.accounts.id.renderButton(
-          document.getElementById("google-signin-btn"),
-          { theme: "dark", size: "large", width: "100%", shape: "rectangular" }
-        );
-      }
-    };
-
-    // If script already loaded
-    if ((window as any).google) {
-      initializeGoogleButton();
-    } else {
-      loadGoogleSdk();
-    }
-  }, []);
-
-  const handleGoogleCredentialResponse = async (response: any) => {
-    setError("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential: response.credential }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Google login failed");
-      }
-
-      localStorage.setItem('greenloop-user', JSON.stringify(data.user));
-      setSuccess("Google login successful! Redirecting...");
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 1500);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,8 +43,8 @@ export default function LoginPage() {
       setTimeout(() => {
         router.push("/dashboard");
       }, 1500);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Login failed");
     } finally {
       setLoading(false);
     }
@@ -115,26 +53,10 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[#050505] text-white flex flex-col justify-center items-center p-6 relative overflow-hidden">
-      
-      {/* Smooth GPU-Accelerated CSS Animated Background (Silky smooth, no CPU lag) */}
-      <div className="absolute inset-0 z-0">
-        <DotField
-          dotRadius={1.5}
-          dotSpacing={14}
-          bulgeStrength={67}
-          glowRadius={160}
-          sparkle={false}
-          waveAmplitude={0}
-          gradientFrom="rgba(34, 197, 94, 0.4)" 
-          gradientTo="rgba(16, 185, 129, 0.2)"
-          glowColor="#166534"
-        />
-      </div>
-
       <div className="w-full max-w-md z-10">
         <div className="flex flex-col items-center mb-8">
           <div className="bg-green-500/10 p-4 rounded-full mb-4 border border-green-500/20">
-            <Leaf className="w-8 h-8 text-green-500" />
+            <Image src="/greenloop-logo.webp" alt="GreenLoop logo" width={538} height={469} className="h-10 w-11 object-contain" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome Back</h1>
           <p className="text-neutral-400 text-center text-sm">
@@ -210,17 +132,12 @@ export default function LoginPage() {
             <div className="h-px bg-neutral-900 flex-1"></div>
           </div>
 
-          <div className="space-y-3">
-            {/* Real Google Button Container */}
-            <div id="google-signin-btn" className="w-full overflow-hidden rounded-lg flex justify-center"></div>
-
-
-          </div>
+          <GoogleAuthButton />
 
         </div>
 
         <p className="mt-8 text-center text-sm text-neutral-400">
-          Don't have an account?{" "}
+          Don&apos;t have an account?{" "}
           <Link href="/auth/register" className="text-green-500 hover:text-green-400 font-medium">
             Register now
           </Link>

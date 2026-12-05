@@ -32,7 +32,7 @@ export default function PickupPage() {
   const [routeGeoJSON, setRouteGeoJSON] = useState<any>(null);
   const [locating, setLocating] = useState(false);
 
-  const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || "7668cbd8cb2446b1b408e8ef0bfa4f2c";
+  const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
 
   const [marketplaceItemId, setMarketplaceItemId] = useState<string | null>(null);
 
@@ -61,6 +61,11 @@ export default function PickupPage() {
   }, []);
 
   const detectLocation = () => {
+    if (!apiKey) {
+      alert("Map service is not configured");
+      return;
+    }
+
     if (!navigator.geolocation) {
       alert("Geolocation is not supported by your browser");
       return;
@@ -100,6 +105,11 @@ export default function PickupPage() {
   }, [address]);
 
   const fetchRoute = async () => {
+    if (!apiKey) {
+      setRouteData({ distance: "Map service is not configured", time: "--" });
+      return;
+    }
+
     setLoadingRoute(true);
     try {
       let finalUserLat = userLocation?.[0];

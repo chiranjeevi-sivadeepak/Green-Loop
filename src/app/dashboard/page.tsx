@@ -78,9 +78,11 @@ export default function DashboardPage() {
                   <p className="text-[9px] text-neutral-500 uppercase font-bold tracking-wider">Redeemable Cash Value</p>
                   <p className="text-sm font-bold text-green-400">₹{(walletBalance * 2.5).toLocaleString()}</p>
                 </div>
-                <button className="bg-green-600 hover:bg-green-500 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg transition-colors shadow-lg">
-                  Redeem
-                </button>
+                <Link href="/profile">
+                  <button className="bg-green-600 hover:bg-green-500 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg transition-colors shadow-lg">
+                    Redeem
+                  </button>
+                </Link>
               </div>
             </SpotlightCard>
 

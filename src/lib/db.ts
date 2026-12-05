@@ -26,12 +26,16 @@ async function connectToDatabase() {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
+      serverSelectionTimeoutMS: 10000,
     };
 
     console.log("Creating new MongoDB connection...");
-    cached.promise = mongoose.connect(MONGODB_URI as string, opts).then((mongoose) => {
+    cached.promise = mongoose.connect(MONGODB_URI as string, opts).catch(async (err) => {
+      console.warn("Initial MongoDB connection attempt failed, retrying once...", err?.message || err);
+      return mongoose.connect(MONGODB_URI as string, opts);
+    }).then((mongooseInstance) => {
       console.log("Successfully connected to MongoDB");
-      return mongoose;
+      return mongooseInstance;
     });
   }
   
