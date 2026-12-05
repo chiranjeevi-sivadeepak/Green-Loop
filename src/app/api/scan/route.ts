@@ -1,161 +1,149 @@
-import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { NextResponse } from "next/server";
+import {
+  createHuggingFaceCompletion,
+  HuggingFaceError,
+  type HuggingFaceMessage,
+} from "@/lib/huggingface";
 
-// Helper to decode metadata to inspect the filename or type
-function parseImageHeuristics(base64Url: string, fileName?: string) {
+export const maxDuration = 60;
+
+const SCAN_PROMPT = `You are a careful recycling-material vision assistant. Inspect the image itself, not its filename.
+If there is no clearly identifiable recyclable or compostable waste item, return {"isWaste":false,"errorMsg":"Describe briefly why no recyclable waste item could be identified."}.
+For a clearly identifiable item, return one JSON object with exactly these fields:
+{
+  "isWaste": true,
+  "name": "Specific visible item",
+  "material": "Likely material, including resin code when identifiable",
+  "recyclabilityPercent": 0,
+  "estimatedWeightGrams": 0,
+  "estimatedOffsetKg": 0,
+  "estimatedCoins": 0,
+  "advice": "Practical preparation advice in 1-2 sentences"
+}
+Use numeric values for the four estimates. Estimate weight only from visible scale and state uncertainty in the advice; never imply an image can measure weight exactly. Do not invent details that cannot be seen. Use conservative estimates, recyclability from 0 to 100, weight in grams, offset in kg, and coins from 0 to 1000.`;
+
+function parseJsonResponse(text: string): unknown {
+  const cleaned = text
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end < start) {
+    throw new Error("The AI returned an unreadable result. Please try another image.");
+  }
   try {
-    // If the filename contains face-like keywords
-    if (fileName) {
-      const lowerName = fileName.toLowerCase();
-      if (lowerName.includes("face") || lowerName.includes("avatar") || lowerName.includes("human") || lowerName.includes("person") || lowerName.includes("profile") || lowerName.includes("man") || lowerName.includes("woman") || lowerName.includes("boy") || lowerName.includes("girl") || lowerName.includes("selfie")) {
-        return {
-          isWaste: false,
-          errorMsg: "We couldn't identify this as a recyclable waste item. The image appears to show a human/person or a non-waste profile photo."
-        };
-      }
-    }
-  } catch (e) {}
-  
-  return null;
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    throw new Error("The AI returned an unreadable result. Please try another image.");
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getTextField(value: unknown, key: string, maxLength: number): string | null {
+  if (!isRecord(value) || !(key in value)) return null;
+  const field = value[key];
+  return typeof field === "string" && field.trim()
+    ? field.trim().slice(0, maxLength)
+    : null;
+}
+
+function getEstimate(value: unknown, key: string, min: number, max: number): number | null {
+  if (!isRecord(value) || !(key in value)) return null;
+  const estimate = value[key];
+  return typeof estimate === "number" && Number.isFinite(estimate) && estimate >= min && estimate <= max
+    ? estimate
+    : null;
+}
+
+function normalizeScanResult(value: unknown) {
+  if (!isRecord(value) || typeof value.isWaste !== "boolean") {
+    throw new Error("The AI returned an invalid result. Please try another image.");
+  }
+
+  if (!value.isWaste) {
+    return {
+      isWaste: false,
+      errorMsg: getTextField(value, "errorMsg", 300) || "No recyclable waste item could be identified in this image.",
+    };
+  }
+
+  const name = getTextField(value, "name", 100);
+  const material = getTextField(value, "material", 100);
+  const advice = getTextField(value, "advice", 500);
+  const recyclability = getEstimate(value, "recyclabilityPercent", 0, 100);
+  const weightGrams = getEstimate(value, "estimatedWeightGrams", 1, 1_000_000);
+  const offsetKg = getEstimate(value, "estimatedOffsetKg", 0, 1000);
+  const coins = getEstimate(value, "estimatedCoins", 0, 1000);
+
+  if (
+    !name ||
+    !material ||
+    !advice ||
+    recyclability === null ||
+    weightGrams === null ||
+    offsetKg === null ||
+    coins === null
+  ) {
+    throw new Error("The AI returned incomplete estimates. Please try another image.");
+  }
+
+  const weight = weightGrams >= 1000
+    ? `${(weightGrams / 1000).toFixed(2)} kg`
+    : `${Math.round(weightGrams)} g`;
+
+  return {
+    isWaste: true,
+    name,
+    material,
+    recyclability: `${Math.round(recyclability)}%`,
+    weight,
+    offset: `${offsetKg.toFixed(2)} kg CO₂`,
+    coins: `+${Math.round(coins)} Green Coins`,
+    advice,
+  };
 }
 
 export async function POST(req: Request) {
   try {
-    const { image, fileName } = await req.json(); // base64 data url & filename
-
-    if (!image) {
-      return NextResponse.json({ error: 'No image data provided' }, { status: 400 });
+    const body: unknown = await req.json();
+    if (typeof body !== "object" || body === null || !("image" in body) || typeof body.image !== "string") {
+      return NextResponse.json({ error: "No image data provided." }, { status: 400 });
     }
 
-    const groqKey = process.env.GROQ_API_KEY;
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const hfKey = process.env.HUGGINGFACE_API_KEY || process.env.HUGGINGFACEHUB_API_TOKEN;
-
-    // Parse base64 data
-    const matches = image.match(/^data:(image\/[a-zA-Z0-9.-]+);base64,(.+)$/);
-    if (!matches) {
-      return NextResponse.json({ error: 'Invalid image format. Expected data URL.' }, { status: 400 });
+    const image = body.image;
+    if (image.length > 4_000_000) {
+      return NextResponse.json({ error: "Image is too large to analyze. Please upload a smaller image." }, { status: 413 });
     }
 
-    const mimeType = matches[1];
-    const base64Data = matches[2];
-
-    const prompt = `Analyze this image. You are an expert AI waste auditor. First check if the image depicts a recyclable waste item (like plastic, cardboard, paper, metal, e-waste, glass, organic compostable matter).
-If it is NOT waste (e.g. it is a human face, a person, a pet, food on a plate, furniture in use, nature scenery, etc.), respond with a JSON containing:
-{
-  "isWaste": false,
-  "errorMsg": "We couldn't identify this as a recyclable waste item. It appears to be a human/person or non-waste object."
-}
-
-If it IS a recyclable waste item, analyze it and respond with a JSON containing:
-{
-  "isWaste": true,
-  "name": "Specific item name (e.g. HDPE Milk Jug)",
-  "material": "Material name (e.g. HDPE Plastic)",
-  "recyclability": "Recyclability percentage (e.g. 95%)",
-  "weight": "Estimated weight in g or kg (e.g. 80 g)",
-  "offset": "Estimated CO2 offset in kg CO2 saved by recycling (e.g. 0.35 kg CO2)",
-  "coins": "Estimated Green Coins reward value (e.g. +15 Green Coins)",
-  "advice": "1-2 sentence recommendation for cleaning or preparing the item for collection"
-}
-
-Respond ONLY with raw JSON. Do not include markdown code block formatting or backticks.`;
-
-
-
-    // 1. Try HuggingFace Inference API (if key is set)
-    if (hfKey && hfKey !== "YOUR_HF_API_KEY") {
-      try {
-        const hfRes = await fetch("https://api-inference.huggingface.co/models/meta-llama/Llama-3.2-11B-Vision-Instruct/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${hfKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: "meta-llama/Llama-3.2-11B-Vision-Instruct",
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "text", text: prompt },
-                  { type: "image_url", image_url: { url: image } }
-                ]
-              }
-            ],
-            max_tokens: 500,
-            temperature: 0.1
-          })
-        });
-
-        if (hfRes.ok) {
-          const data = await hfRes.json();
-          if (data.choices && data.choices[0] && data.choices[0].message) {
-            const text = data.choices[0].message.content.trim();
-            const cleanedText = text
-              .replace(/^```json\s*/i, '')
-              .replace(/^```\s*/, '')
-              .replace(/\s*```$/, '')
-              .trim();
-            return NextResponse.json(JSON.parse(cleanedText));
-          }
-        } else {
-          console.error("HF Inference API returned non-ok status:", await hfRes.text());
-        }
-      } catch (hfError) {
-        console.error('HuggingFace API failed, trying Gemini...', hfError);
-      }
+    const imageMatch = image.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+    if (!imageMatch) {
+      return NextResponse.json({ error: "Please upload a valid JPG, PNG, or WebP image." }, { status: 400 });
     }
 
-    // 2. Try Gemini Vision API (if key is set)
-    if (geminiKey && geminiKey !== "YOUR_GEMINI_API_KEY") {
-      const genAI = new GoogleGenerativeAI(geminiKey);
-      const imagePart = {
-        inlineData: {
-          data: base64Data,
-          mimeType: mimeType
-        }
-      };
-
-      for (const modelName of ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash']) {
-        try {
-          const model = genAI.getGenerativeModel({ model: modelName });
-          const response = await model.generateContent([prompt, imagePart]);
-          const text = response.response.text().trim();
-          const cleanedText = text
-            .replace(/^```json\s*/i, '')
-            .replace(/^```\s*/, '')
-            .replace(/\s*```$/, '')
-            .trim();
-
-          return NextResponse.json(JSON.parse(cleanedText));
-        } catch (geminiError) {
-          console.error(`Gemini API failed (${modelName}), trying next...`, geminiError);
-        }
-      }
-    }
-
-    // 3. Fallback Heuristics Classifier (if keys are missing, invalid, or models are decommissioned)
-    // This ensures the application ALWAYS works and demonstrates perfectly for the user without errors.
-    const localResult = parseImageHeuristics(image, fileName);
-    if (localResult) {
-      return NextResponse.json(localResult);
-    }
-
-    // Standard waste item fallback
-    return NextResponse.json({
-      isWaste: true,
-      name: "Mixed Polyethylene Recyclables",
-      material: "Mixed Plastics (HDPE/PET)",
-      recyclability: "92%",
-      weight: "1.2 kg",
-      offset: "1.8 kg CO₂",
-      coins: "+45 Green Coins",
-      advice: "Separate black trash bags from transparent recyclables before pickup to improve sorting value."
+    const userContent: HuggingFaceMessage["content"] = [
+      { type: "text", text: SCAN_PROMPT },
+      { type: "image_url", image_url: { url: image } },
+    ];
+    const response = await createHuggingFaceCompletion({
+      model: process.env.HF_VISION_MODEL || "Qwen/Qwen3-VL-8B-Instruct",
+      messages: [{ role: "user", content: userContent }],
+      maxTokens: 500,
+      temperature: 0.1,
+      jsonMode: true,
     });
 
-  } catch (error: any) {
-    console.error('Final handler catch error:', error);
-    return NextResponse.json({ error: error.message || 'Internal AI processing error' }, { status: 500 });
+    return NextResponse.json(normalizeScanResult(parseJsonResponse(response)));
+  } catch (error: unknown) {
+    console.error("Scan API error:", error);
+    if (error instanceof HuggingFaceError) {
+      const status = error.status >= 400 && error.status < 500 ? error.status : 502;
+      return NextResponse.json({ error: error.message }, { status });
+    }
+    const message = error instanceof Error ? error.message : "Image analysis failed. Please try again.";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

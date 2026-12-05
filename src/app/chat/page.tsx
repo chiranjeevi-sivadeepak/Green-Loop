@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Sidebar from "@/components/ui/Sidebar";
-import { MessageSquare, Send, Sparkles, User } from "lucide-react";
+import { MessageSquare, Send, User } from "lucide-react";
 
 export default function ChatPage() {
   const [messages, setMessages] = useState([
@@ -41,10 +41,13 @@ export default function ChatPage() {
         throw new Error(data.error || "Failed to get response");
       }
       setMessages(prev => [...prev, { role: "assistant", text: data.reply }]);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error
+        ? err.message
+        : "Please check your connection and try again.";
       setMessages(prev => [
         ...prev,
-        { role: "assistant", text: "Sorry, I had trouble connecting right now. Please try again in a moment." }
+        { role: "assistant", text: `I couldn't get an AI response. ${errorMessage}` }
       ]);
     } finally {
       setTyping(false);
@@ -70,7 +73,7 @@ export default function ChatPage() {
             AI Chat Assistant
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
-            Converse with our Gemini Generative AI Assistant regarding sustainable waste disposal advice, ESG metrics or carbon calculations.
+            Get practical recycling guidance from GreenLoop&apos;s Hugging Face AI assistant.
           </p>
         </div>
 

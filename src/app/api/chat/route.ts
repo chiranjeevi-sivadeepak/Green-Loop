@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { createHuggingFaceCompletion, HuggingFaceError } from "@/lib/huggingface";
 
-type ChatMessage = {
-  role: "user" | "assistant";
-  text: string;
-};
+export const maxDuration = 60;
 
 const SYSTEM_PROMPT = `You are GreenLoop's AI Eco Assistant. You help households, businesses, recyclers, and NGOs with:
 - Waste sorting & categorization (Plastics #1-#7, Paper & Cardboard, Metals, E-Waste, Glass, Organic Compostable)
@@ -14,81 +11,56 @@ const SYSTEM_PROMPT = `You are GreenLoop's AI Eco Assistant. You help households
 
 Keep responses concise, practical, accurate, and formatted cleanly in plain text or simple bullet points.`;
 
-function getFallbackReply(userMessage: string): string {
-  const msg = userMessage.toLowerCase();
-  if (msg.includes("plastic") || msg.includes("pet") || msg.includes("hdpe")) {
-    return "Plastics #1 (PET bottles) and #2 (HDPE jugs/drums) have the highest demand on GreenLoop (~₹21.5/kg average). Rinse containers, remove caps if different resin, and flatten them before scheduling a pickup.";
-  }
-  if (msg.includes("metal") || msg.includes("aluminum") || msg.includes("copper") || msg.includes("iron") || msg.includes("steel")) {
-    return "Clean metals yield strong returns (average ~₹67.5/kg; copper wire and aluminum cans are highest). Recycling aluminum saves ~95% of the energy needed for virgin production.";
-  }
-  if (msg.includes("paper") || msg.includes("cardboard")) {
-    return "Clean corrugated cardboard and office paper average ~₹12/kg. Keep paper dry and free of grease/food residue (avoid oily pizza boxes), as contamination weakens recycled fibers.";
-  }
-  if (msg.includes("e-waste") || msg.includes("ewaste") || msg.includes("battery") || msg.includes("laptop") || msg.includes("phone")) {
-    return "E-waste averages ~₹115/kg and requires certified handling to prevent heavy metal leaching. List bulk electronics on the GreenLoop Marketplace or scan individual items on the AI Scanner page.";
-  }
-  if (msg.includes("glass")) {
-    return "Clear and green glass bottles are 100% endlessly recyclable (~₹6.5/kg). Rinse jars and separate broken glass safely in a labeled box before pickup.";
-  }
-  if (msg.includes("coin") || msg.includes("reward") || msg.includes("redeem")) {
-    return "You earn Green Coins (GC) whenever you scan items, schedule pickups, or claim/sell feedstock on the Marketplace. Redeem your GC balance on the Profile & Rewards page for gift vouchers or cash transfers.";
-  }
-  if (msg.includes("pickup") || msg.includes("schedule") || msg.includes("track")) {
-    return "You can book a collector pickup on the Pickups page (/pickup). Enter or auto-detect your location to match with the nearest regional agency and calculate the route.";
-  }
-  return "I can help with waste sorting, recyclability prep, Indian scrap rates, CO2 savings estimates, and GreenLoop pickups. Tell me what material you're recycling and its approximate weight!";
-}
-
-async function callGemini(apiKey: string, history: ChatMessage[], latestUserMessage: string): Promise<string | null> {
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const modelsToTry = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash"];
-
-  const recentHistory = history
-    .slice(-8)
-    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`)
-    .join("\n");
-
-  const fullPrompt = `${SYSTEM_PROMPT}\n\nConversation so far:\n${recentHistory}\n\nUser: ${latestUserMessage}\nAssistant:`;
-
-  for (const modelName of modelsToTry) {
-    try {
-      const model = genAI.getGenerativeModel({ model: modelName });
-      const result = await model.generateContent(fullPrompt);
-      const text = result.response.text()?.trim();
-      if (text) return text;
-    } catch (err) {
-      console.error(`Gemini chat failed for ${modelName}:`, err);
-    }
-  }
-  return null;
-}
-
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const message: string = (body.message || "").trim();
-    const history: ChatMessage[] = Array.isArray(body.messages) ? body.messages : [];
+    const message = typeof body.message === "string" ? body.message.trim() : "";
 
     if (!message) {
       return NextResponse.json({ error: "Message is required" }, { status: 400 });
     }
-
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey && geminiKey !== "YOUR_GEMINI_API_KEY") {
-      const aiReply = await callGemini(geminiKey, history, message);
-      if (aiReply) {
-        return NextResponse.json({ success: true, reply: aiReply, source: "gemini" });
-      }
+    if (message.length > 4000) {
+      return NextResponse.json({ error: "Please keep messages under 4,000 characters." }, { status: 400 });
     }
 
+    const history = Array.isArray(body.messages)
+      ? body.messages
+          .filter((entry: unknown): entry is { role: "user" | "assistant"; text: string } =>
+            typeof entry === "object" &&
+            entry !== null &&
+            "role" in entry &&
+            "text" in entry &&
+            (entry.role === "user" || entry.role === "assistant") &&
+            typeof entry.text === "string",
+          )
+          .slice(-10)
+          .map((entry: { role: "user" | "assistant"; text: string }) => ({
+            role: entry.role,
+            content: entry.text.slice(0, 2000),
+          }))
+      : [];
+
+    const reply = await createHuggingFaceCompletion({
+      model: process.env.HF_CHAT_MODEL || "deepseek-ai/DeepSeek-V4.1-Flash",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...history,
+        { role: "user", content: message },
+      ],
+      maxTokens: 700,
+      temperature: 0.4,
+    });
     return NextResponse.json({
       success: true,
-      reply: getFallbackReply(message),
-      source: "fallback",
+      reply,
+      source: "huggingface",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Chat API error:", error);
-    return NextResponse.json({ error: error.message || "Failed to process chat message" }, { status: 500 });
+    if (error instanceof HuggingFaceError) {
+      const status = error.status >= 400 && error.status < 500 ? error.status : 502;
+      return NextResponse.json({ error: error.message }, { status });
+    }
+    return NextResponse.json({ error: "Failed to process chat message. Please try again." }, { status: 500 });
   }
 }
